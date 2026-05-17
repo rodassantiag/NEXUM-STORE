@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt -c constraints.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Test with coverage gate
+        env:
+          APP_SIGNING_SECRET: ci-signing-secret
+        run: pytest
+
+      - name: Secret scan
+        shell: bash
+        run: |
+          if grep -RInE "(api[_-]?key|secret|token|password)[[:space:]]*=[[:space:]]*['\"][^'\"]{12,}['\"]" src tests .github; then
+            echo "Potential committed secret found"
+            exit 1
+          fi
+          if grep -RInE "(API[_-]?KEY|SECRET|TOKEN|PASSWORD)[[:space:]]*=[[:space:]]*['\"][^'\"]{12,}['\"]" src tests .github; then
+            echo "Potential committed secret found"
+            exit 1
+          fi
